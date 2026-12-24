@@ -1,0 +1,6 @@
+[
+  {"id":"gate","name":"Main Gate","category":"Entrance","lat":11.7985,"lng":13.1925,"photo":"images/main-gate.jpg","description":"Main entrance to UNIMAID"},
+  {"id":"library","name":"Ramat Library","category":"Academic","lat":11.8050,"lng":13.1970,"photo":"images/library.jpg","description":"University library"},
+  {"id":"senate","name":"Senate Building","category":"Admin","lat":11.8065,"lng":13.1985,"photo":"images/senate.jpg","description":"Administrative building"},
+  {"id":"hostel","name":"Male Hostel","category":"Hostel","lat":11.8090,"lng":13.2000,"photo":"images/hostel.jpg","description":"Student hostel"}
+]

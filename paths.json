@@ -1,0 +1,16 @@
+{
+  "nodes": {
+    "gate": [11.7985,13.1925],
+    "junction1": [11.8020,13.1950],
+    "library": [11.8050,13.1970],
+    "senate": [11.8065,13.1985],
+    "hostel": [11.8090,13.2000]
+  },
+  "edges": [
+    ["gate","junction1"],
+    ["junction1","library"],
+    ["library","senate"],
+    ["senate","hostel"],
+    ["junction1","senate"]
+  ]
+}

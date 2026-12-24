@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UNIMAID Campus Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  body{font-family:Arial,sans-serif;margin:0}
+  header{padding:12px;background:#006b3f;color:#fff}
+  .controls{padding:10px;display:flex;gap:8px;flex-wrap:wrap}
+  input,select,button,textarea{padding:10px;font-size:16px}
+  #map{height:60vh;width:100%}
+  .cat{border:1px solid #006b3f;background:#fff;border-radius:20px}
+  #editor{display:none;padding:12px;background:#f2f2f2}
+  #editor input,#editor select,#editor textarea{display:block;width:95%;margin:8px 0}
+  .place-photo{width:240px;max-width:100%;border-radius:10px;margin-top:8px}
+</style>
+</head>
+<body>
+
+<header><h2>UNIMAID Campus Navigator</h2></header>
+
+<div class="controls">
+  <input id="search" placeholder="Search place...">
+  <button class="cat" onclick="filterCat('All')">All</button>
+  <button class="cat" onclick="filterCat('Academic')">Academic</button>
+  <button class="cat" onclick="filterCat('Admin')">Admin</button>
+  <button class="cat" onclick="filterCat('Hostel')">Hostel</button>
+  <button onclick="toggleEditor()">✏️ Editor Mode</button>
+</div>
+
+<div id="editor">
+  <h3>Add / Edit Place</h3>
+  <p>Click anywhere on the map to choose the exact location.</p>
+  <input id="placeName" placeholder="Place name e.g. Faculty of Engineering">
+  <select id="placeCategory">
+    <option>Academic</option>
+    <option>Admin</option>
+    <option>Hostel</option>
+    <option>Entrance</option>
+    <option>Health</option>
+    <option>Sport</option>
+    <option>Other</option>
+  </select>
+  <input id="placePhoto" placeholder="Photo path e.g. images/engineering.jpg">
+  <textarea id="placeDescription" placeholder="Description"></textarea>
+  <input id="placeLat" placeholder="Latitude" readonly>
+  <input id="placeLng" placeholder="Longitude" readonly>
+  <button onclick="addPlace()">Add Place to Map</button>
+  <button onclick="downloadLocations()">Download locations.json</button>
+</div>
+
+<div class="controls">
+  <select id="start"></select>
+  <select id="end"></select>
+  <button onclick="navigate()">Get Direction</button>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const unimadBounds = L.latLngBounds(
+  [11.7972, 13.1868],
+  [11.8188, 13.2120]
+);
+
+const map = L.map('map', {
+  maxBounds: unimadBounds,
+  maxBoundsViscosity: 1.0,
+  minZoom: 15,
+  maxZoom: 19,
+  zoomSnap: 0.25,
+  zoomDelta: 0.5,
+  wheelPxPerZoomLevel: 120,
+  bounceAtZoomLimits: false
+});
+
+map.fitBounds(unimadBounds, {padding:[10,10]});
+
+L.tileLayer(
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  {attribution:'Tiles © Esri', maxZoom:19}
+).addTo(map);
+
+L.tileLayer(
+  'https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png',
+  {attribution:'© OpenStreetMap contributors © CARTO', maxZoom:19}
+).addTo(map);
+
+const outer = [[11.70,13.10],[11.70,13.30],[11.90,13.30],[11.90,13.10]];
+const campusHole = [
+  [11.7972,13.1868],
+  [11.7972,13.2120],
+  [11.8188,13.2120],
+  [11.8188,13.1868]
+];
+
+L.polygon([outer, campusHole], {
+  color:'#00ff88',
+  weight:2,
+  fillColor:'#000',
+  fillOpacity:0.75,
+  interactive:false
+}).addTo(map);
+
+let locations=[], markers={}, graph=null, routeLine=null;
+let editorOn=false, tempMarker=null;
+
+function makePopup(place){
+  return `
+    <div style="text-align:center">
+      <b style="font-size:18px">${place.name}</b><br>
+      <small>${place.category}</small><br>
+      ${place.photo ? `<img class="place-photo" src="${place.photo}" alt="${place.name}">` : ''}
+      <p>${place.description || ''}</p>
+    </div>
+  `;
+}
+
+function addMarker(place){
+  const marker = L.marker([place.lat,place.lng]).addTo(map)
+    .bindPopup(makePopup(place), {maxWidth:280});
+  markers[place.id]=marker;
+
+  start.innerHTML += `<option value="${place.id}">${place.name}</option>`;
+  end.innerHTML += `<option value="${place.id}">${place.name}</option>`;
+}
+
+async function loadData(){
+  locations = await (await fetch('locations.json')).json();
+  graph = await (await fetch('paths.json')).json();
+  locations.forEach(addMarker);
+}
+loadData();
+
+function toggleEditor(){
+  editorOn = !editorOn;
+  editor.style.display = editorOn ? 'block' : 'none';
+  alert(editorOn ? 'Editor ON: click the exact place on the map' : 'Editor OFF');
+}
+
+map.on('click', function(e){
+  if(!editorOn) return;
+
+  placeLat.value = e.latlng.lat.toFixed(6);
+  placeLng.value = e.latlng.lng.toFixed(6);
+
+  if(tempMarker) map.removeLayer(tempMarker);
+  tempMarker = L.marker(e.latlng).addTo(map)
+    .bindPopup('New place here').openPopup();
+});
+
+function addPlace(){
+  if(!placeName.value || !placeLat.value){
+    alert('Enter place name and click map first');
+    return;
+  }
+
+  const place = {
+    id: placeName.value.toLowerCase().replaceAll(' ','-'),
+    name: placeName.value,
+    category: placeCategory.value,
+    lat: parseFloat(placeLat.value),
+    lng: parseFloat(placeLng.value),
+    photo: placePhoto.value,
+    description: placeDescription.value
+  };
+
+  locations.push(place);
+  addMarker(place);
+  markers[place.id].openPopup();
+
+  alert('Place added. Now download locations.json and replace your old one with it.');
+}
+
+function downloadLocations(){
+  const blob = new Blob(
+    [JSON.stringify(locations,null,2)],
+    {type:'application/json'}
+  );
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'locations.json';
+  a.click();
+}
+
+function filterCat(cat){
+  locations.forEach(p=>{
+    if(cat==='All' || p.category===cat) markers[p.id].addTo(map);
+    else map.removeLayer(markers[p.id]);
+  });
+}
+
+search.oninput = e=>{
+  const q=e.target.value.toLowerCase();
+  const found=locations.find(p=>p.name.toLowerCase().includes(q));
+  if(found){
+    map.setView([found.lat,found.lng],17);
+    markers[found.id].openPopup();
+  }
+};
+
+function distance(a,b){
+  return map.distance(a,b);
+}
+
+function shortestPath(startId,endId){
+  const dist={}, prev={}, visited=new Set();
+  Object.keys(graph.nodes).forEach(id=>dist[id]=Infinity);
+  dist[startId]=0;
+
+  while(true){
+    let current=null, best=Infinity;
+    for(const id in dist){
+      if(!visited.has(id) && dist[id]<best){best=dist[id];current=id;}
+    }
+    if(!current || current===endId) break;
+    visited.add(current);
+
+    graph.edges.forEach(([a,b])=>{
+      let next=null;
+      if(a===current) next=b;
+      if(b===current) next=a;
+      if(!next) return;
+
+      const newDist=dist[current]+distance(graph.nodes[current],graph.nodes[next]);
+      if(newDist<dist[next]){dist[next]=newDist;prev[next]=current;}
+    });
+  }
+
+  const path=[]; let cur=endId;
+  while(cur){path.unshift(graph.nodes[cur]);cur=prev[cur];}
+  return path;
+}
+
+function navigate(){
+  if(routeLine) map.removeLayer(routeLine);
+  const path=shortestPath(start.value,end.value);
+  routeLine=L.polyline(path,{color:'red',weight:6}).addTo(map);
+  map.fitBounds(routeLine.getBounds(), {padding:[30,30]});
+}
+</script>
+</body>
+</html>
