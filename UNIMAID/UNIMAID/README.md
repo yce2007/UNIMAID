@@ -1,0 +1,2 @@
+# UNIMAID
+UNIVERSITY OF MAIDUGURI  map for students
